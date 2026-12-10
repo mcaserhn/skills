@@ -2,7 +2,7 @@
 name: universal-doc-framework
 description: Universal Doc Framework（通用文档骨架与规范）。自包含 skill：通用文件夹结构 + 命名规范 + 文档命名一体化，安装即可离线使用。用于各类课题调研、需求调研（软件与业务逻辑）、软件系统开发全流程（需求/设计/开发/验证/UAT/上线）、系统盘点+逆向+复刻、技能/Agent/Harness 打造打磨、专业方向与科研规划。当用户要新建项目目录、设计文件夹结构、定文档或对象命名、问"这个项目该怎么组织/分几个阶段/文件怎么命名"、或需要 AI 一进项目就自动识别场景与阶段时使用。触发词：项目结构、文件夹结构、目录规范、文档命名、命名规范、骨架、新建项目、scaffold、六段骨架、USP。
 license: MIT
-version: "1.1.2"
+version: "1.1.3"
 status: draft
 ---
 
@@ -29,7 +29,7 @@ status: draft
 | `docs/03-scenario-profiles.md` | 六类场景投影、单一/混合落地步骤、`AGENTS.md` 模板、命名示例 |
 | `docs/04-document-naming-scheme.md` | 文档名称方案（DocName v1.0）：双形态、13 类文档类型、AI 四步选名 |
 | `docs/05-naming-system.md` | 完整命名体系（NamingSystem v1.0）：9 类对象全景 + 按对象类型选式总表 |
-| `tools/scaffold.py` | 项目骨架生成器：只建空骨架，已存在一律跳过 |
+| `tools/scaffold.py` | 项目骨架生成器：只建空骨架；`AGENTS.md` 按四区布局插块，标记外字节不改 |
 | `tools/place_doc.py` | 产物落位器：按规范命名并建空文档壳，不写内容 |
 | `tools/structure_lint.py` | 结构校验器：查六段目录、`AGENTS.md` 字段，命名项委托上游 lint |
 | `tools/sync_from_workspace.py` | 维护者用：从开发样板工作区同步规范与工具，`--check` 可查漂移 |
@@ -75,6 +75,13 @@ python "$SKILL_DIR/tools/scaffold.py" <目标目录> --scenario <场景> \
 ```
 
 脚本只创建不存在的对象，已存在的跳过并报告，**绝不覆盖**（对齐存量豁免 §1.3）。`--with-context` 只输出部署提示，不自动初始化引擎。
+
+**`AGENTS.md` 四区共存（v1.1.3）**：唯一注入面固定顺序为 `usp-scaffold → ai-memory → memory-system → 自由区`，每区一个标记对、各归其主；`scaffold.py` 只拥有 `<!-- usp-scaffold:start -->` / `<!-- usp-scaffold:end -->` 区。
+
+- 新建文件：结构契约整份包进 `usp-scaffold` 标记对。
+- 已存在且缺 `usp-scaffold` 标记：含外部标记（`ai-memory` / `memory-system`）时，结构块插入到最靠前的外部标记之前；旧 scaffold 文件整段包进标记，原文字节不变。
+- 已含 `usp-scaffold` 标记：幂等跳过；归属不明的文件不自动改，报告后交人裁决。
+- 只写自己标记内的内容；标记外字节逐字保留，禁止整文件替换。`structure_lint.py` 按 `scenario` / `mix_mode` / `active_phase` 字段校验，不依赖标记是否存在。
 
 **并行实例一次生成**：`--instance` 可重复，格式 `<Wnn-主体>:<场景码>`。根级建共享六段，每个实例目录内嵌完整六段（`docs/01` §4.2）。给出 `--instance` 时自动按 `parallel` 处理；`--phases` 只作用于根级，实例内始终完整六段。
 
@@ -134,7 +141,7 @@ node <aden-naming-standard skill 根>/scripts/naming-lint.js --root <目标目�
 ## 5. 三条纪律
 
 1. **规则单一权威**：命名条款以上游为准；本包 `docs/` 只做结构层、扩展取值与选名消歧，不在多处复制上游条款。
-2. **不覆盖存量**：生成时遇到已存在目录/文件一律跳过；改名/移动/迁移须先拿用户确认（§1.3 + 不可逆动作检查点）。
+2. **不覆盖存量**：生成时遇到已存在目录/文件一律跳过；改名/移动/迁移须先拿用户确认（§1.3 + 不可逆动作检查点）。唯一例外是 §4.3 的 `AGENTS.md` 按标记插结构块：只写自己标记内，标记外字节不改。
 3. **校验跑不通就报未完成**，不得凭手感下"合规/违规"结论（`docs/01` §8.2）。
 
 ## 6. 失败分支
