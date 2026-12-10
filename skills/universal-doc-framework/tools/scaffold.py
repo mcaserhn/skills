@@ -9,6 +9,8 @@
 
 行为纪律：
 - 只创建不存在的对象；已存在的一律跳过并报告，绝不覆盖（对齐 §1.3 存量豁免）。
+- AGENTS.md 例外：已存在且未含 usp-scaffold 标记时按四区布局插块，标记外字节逐字保留；
+  含标记则幂等跳过；归属不明的文件不自动改，报告后交人裁决（见 SKILL.md §4.3）。
 - 生成的骨架含六段目录 + 每段 README + 根 AGENTS.md / README.md。
 - --instance 可重复，格式 `<Wnn-主体>:<场景码>`；根级建共享六段，每个实例目录内嵌完整六段（docs/01 §4.2）。
 - 不给 --instance 但 --mix parallel 时只建根级骨架，并在 AGENTS.md 与输出里给出两步法兜底提示。
@@ -41,6 +43,12 @@ SCENARIOS = {
 }
 
 INSTANCE_NAME_RE = re.compile(r"^W\d{2}-[A-Za-z0-9][A-Za-z0-9-]*$")
+
+# AGENTS.md 四区布局：结构契约 → 服务端路由 → 本机规矩 → 自由区。
+# 每个标记对独占一行、全文各一次；本脚本只拥有 usp-scaffold 区。
+USP_START = "<!-- usp-scaffold:start -->"
+USP_END = "<!-- usp-scaffold:end -->"
+FOREIGN_MARKERS = ("<!-- ai-memory:start -->", "<!-- memory-system:start -->")
 
 PHASE_README = """# {code}-{eng} · {zh}
 
@@ -120,12 +128,66 @@ ROOT_README_TMPL = """# {name}
 def write_new(path: str, content: str, created: list, skipped: list) -> None:
     """只写新文件；已存在则跳过，不覆盖。"""
     if os.path.exists(path):
-        skipped.append(os.path.relpath(path, os.getcwd()))
+        skipped.append(os.path.relpath(path, os.getcwd()) + "  [已存在，跳过]")
         return
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
     created.append(os.path.relpath(path, os.getcwd()))
+
+
+def _marked(block: str) -> str:
+    """把结构契约包进独占一行的 usp-scaffold 标记对。"""
+    return USP_START + "\n" + block.rstrip("\n") + "\n" + USP_END + "\n"
+
+
+def upsert_agents(path: str, content: str, created: list, skipped: list) -> None:
+    """AGENTS.md 按四区布局写入：新建写标记块；已有文件按槽位插块。
+
+    判定顺序（幂等）：
+      1. 已含 usp-scaffold 标记 → 跳过，不改一字；
+      2. 含外部标记（服务端路由 / 本机规矩）→ 结构块插入到最靠前的外部标记之前；
+      3. 旧 scaffold 生成文件（含 scenario 字段或旧生成落款）→ 原文整段包进标记，字节不变；
+      4. 其余文件归属不明 → 不自动改，报告交人裁决。
+
+    只写自己标记内的内容；标记外字节逐字保留，禁止整文件替换。
+    """
+    rel = os.path.relpath(path, os.getcwd())
+    if not os.path.exists(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(_marked(content))
+        created.append(rel + "  [新建结构块]")
+        return
+
+    with open(path, "r", encoding="utf-8", errors="replace", newline="") as f:
+        old = f.read()
+
+    if USP_START in old or USP_END in old:
+        skipped.append(rel + "  [结构块已存在，跳过]")
+        return
+
+    positions = [p for p in (old.find(m) for m in FOREIGN_MARKERS) if p >= 0]
+    if positions:
+        idx = min(positions)
+        head, tail = old[:idx], old[idx:]
+        block = _marked(content)
+        if head.strip():
+            new = head.rstrip("\n") + "\n\n" + block + "\n" + tail
+        else:
+            new = block + "\n" + tail
+        outcome = "已插入结构块（外部标记之前）"
+    elif re.search(r"^scenario:\s*\S+", old, re.M) or "scaffold.py · USP v1.1" in old:
+        body = old if old.endswith("\n") else old + "\n"
+        new = USP_START + "\n" + body + USP_END + "\n"
+        outcome = "已包裹旧 scaffold 块（原文未改）"
+    else:
+        skipped.append(rel + "  [归属不明，未改；请人工裁决]")
+        return
+
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(new)
+    created.append(rel + "  [" + outcome + "]")
 
 
 def build_one(target: str, scenario: str, name: str, mix: str, phases: set,
@@ -144,10 +206,10 @@ def build_one(target: str, scenario: str, name: str, mix: str, phases: set,
     )
     today = date.today().isoformat()
 
-    write_new(os.path.join(target, "AGENTS.md"),
-              AGENTS_TMPL.format(name=name, scenario=scenario, mix=mix, active=active_dir,
-                                 phase_lines=phase_lines, today=today,
-                                 instance_section=instance_section), created, skipped)
+    upsert_agents(os.path.join(target, "AGENTS.md"),
+                  AGENTS_TMPL.format(name=name, scenario=scenario, mix=mix, active=active_dir,
+                                     phase_lines=phase_lines, today=today,
+                                     instance_section=instance_section), created, skipped)
     write_new(os.path.join(target, "README.md"),
               ROOT_README_TMPL.format(name=name, scenario=scenario, mix=mix, today=today,
                                       instance_list=instance_list), created, skipped)
@@ -229,11 +291,11 @@ def build(target: str, scenario: str, name: str, mix: str, phases: set,
         print(f"  实例 {len(instances)} 个：" + ", ".join(d for d, _ in instances))
     elif mix == "parallel":
         print("  [WARN] mix=parallel 未生成实例目录；AGENTS.md 已写入两步法兜底，或用 --instance")
-    print(f"  新建 {len(created)} 项，跳过 {len(skipped)} 项（存量不覆盖）")
+    print(f"  新建/插块 {len(created)} 项，跳过 {len(skipped)} 项（存量不覆盖）")
     for p in created:
         print(f"  + {p}")
     for p in skipped:
-        print(f"  = {p}  [已存在，跳过]")
+        print(f"  = {p}")
     return 0
 
 

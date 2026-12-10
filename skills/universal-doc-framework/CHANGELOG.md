@@ -1,5 +1,15 @@
 # 变更记录
 
+## v1.1.3 — 2026-12-10
+
+支持「记忆系统先建 `AGENTS.md`、doc-framework 后续补结构」的共存顺序（方案 B）。
+
+- **`scaffold.py` 新增 `upsert_agents()`**：`AGENTS.md` 已存在且缺 `usp-scaffold` 标记时，按四区布局插结构块——含 `ai-memory` / `memory-system` 外部标记的插到最靠前标记之前，旧 scaffold 文件整段包进标记，原文字节不变；已含标记则幂等跳过；归属不明的文件不自动改，报告交人裁决。新建文件整份契约包进 `usp-scaffold` 标记对。标记外字节逐字保留，禁止整文件替换。
+- **四区顺序固定**：`usp-scaffold → ai-memory → memory-system → 自由区`；每区一个标记对，本脚本只拥有 `usp-scaffold` 区。
+- 输出文案区分「新建/插块」与「跳过」；写文件显式 LF，避免 Windows CRLF 造成假漂移。
+- `SKILL.md` 新增 §4.3「`AGENTS.md` 四区共存」与 §5 例外说明；`README.md` 同步能力与边界；版本升至 v1.1.3。
+- 本地回归 17 项全通过：新建 / legacy 包裹 / memory-first 插块 / ai-memory 插块 / 幂等 / 未知文件不覆写 / 并行实例 / `structure_lint.py` 0 ERROR。
+
 ## v1.1.2 — 2026-11-18
 
 划清「骨架」与「内容」的职责，防止脚手架预置未经共构的内容（由 Zoho 课题实战触发）。
